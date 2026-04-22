@@ -25,19 +25,23 @@ public class FlutterTencentTsecSdkPlugin: NSObject, FlutterPlugin {
         result(FlutterError(code: "INVALID_ARGUMENT", message: "Invalid arguments", details: nil))
         return
       }
-      
+
       let channel = args["channel"] as? Int ?? 0
       let enableLog = args["enableLog"] as? Bool ?? false
-      
+
       // 如果已经初始化过，先释放旧的实例
       sdkWrapper?.release()
-      
+
       // 创建新的 SDK Wrapper 实例，传入 enableLog 参数
       sdkWrapper = TuringSdkWrapper(enableLog: enableLog)
-      
-      let success = sdkWrapper!.initialize(channel: channel)
-      result(success)
-      
+
+      let wrapper = sdkWrapper!
+      // 在后台线程执行，避免 queue.sync 阻塞主线程
+      DispatchQueue.global(qos: .userInitiated).async {
+        let success = wrapper.initialize(channel: channel)
+        DispatchQueue.main.async { result(success) }
+      }
+
     case "getDeviceToken":
       guard let wrapper = sdkWrapper else {
         result(FlutterError(
@@ -47,9 +51,12 @@ public class FlutterTencentTsecSdkPlugin: NSObject, FlutterPlugin {
         ))
         return
       }
-      
-      let deviceToken = wrapper.getDeviceToken()
-      result(deviceToken)
+
+      // 在后台线程执行，避免 semaphore.wait 阻塞主线程导致 Watchdog Kill (0x8BADF00D)
+      DispatchQueue.global(qos: .userInitiated).async {
+        let deviceToken = wrapper.getDeviceToken()
+        DispatchQueue.main.async { result(deviceToken) }
+      }
       
     default:
       result(FlutterMethodNotImplemented)
